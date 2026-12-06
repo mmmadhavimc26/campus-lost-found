@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../main/resources/static/app.js'), 'utf8');
 // Exclude the automatic initialise() call at the bottom when executing in unit tests
-const appSource = source.replace(/initialise\(\);?\s*$/, '') + '\nglobalThis.app = {state, syncSubtypes, openReportDialog, startEdit, confirmDelete, saveSignInDraft, restoreSignInDraft};';
+const appSource = source.replace(/initialise\(\);?\s*$/, '') + '\nglobalThis.app = {state, syncSubtypes, openReportDialog, startEdit, confirmDelete, saveSignInDraft, restoreSignInDraft, initialise, loadAccount};';
 
 function mockElement(tag = 'div') {
   const children = [];
@@ -228,4 +228,41 @@ test('discards a saved private draft when a different Google student signs in', 
   assert.equal(getEl('#claim-dialog').open, false);
   assert.equal(context.sessionStorage.getItem('campus-signin-draft'), null);
   assert.match(getEl('#message-text').textContent, /different account/);
+});
+
+test('restores the admin header before loading other report-page settings', async () => {
+  const {context, getEl} = createDOMContext();
+  const calls = [];
+  context.fetch = async url => {
+    calls.push(url);
+    if (url === '/api/me') return {ok: true, status: 200, json: async () => ({id: 1, name: 'Mayank', role: 'ADMIN'})};
+    if (url === '/api/csrf') return {ok: true, json: async () => ({headerName: 'X-CSRF-TOKEN', token: 'token'})};
+    assert.equal(context.app.state.user.role, 'ADMIN');
+    assert.equal(getEl('#account').children[0].textContent, 'Mayank (admin)');
+    assert.equal(getEl('#account').children[1].textContent, 'Admin account');
+    throw new Error('Report settings are temporarily unavailable');
+  };
+  vm.runInNewContext(appSource, context);
+  await context.app.initialise();
+  assert.deepEqual(calls, ['/api/me', '/api/csrf', '/api/options']);
+  assert.equal(context.app.state.user.role, 'ADMIN');
+  assert.equal(context.app.state.accountStatus, 'ready');
+});
+
+test('a failed account check offers retry without displaying a false signed-out state', async () => {
+  const {context, getEl} = createDOMContext();
+  context.fetch = async () => ({ok: false, status: 503});
+  vm.runInNewContext(appSource, context);
+  await assert.rejects(context.app.loadAccount(), /Could not check your account/);
+  assert.equal(context.app.state.accountStatus, 'error');
+  assert.equal(getEl('#account').children[0].textContent, 'Retry sign-in check');
+});
+
+test('shows Sign in after the server confirms an anonymous session', async () => {
+  const {context, getEl} = createDOMContext();
+  context.fetch = async () => ({ok: false, status: 401});
+  vm.runInNewContext(appSource, context);
+  await context.app.loadAccount();
+  assert.equal(context.app.state.accountStatus, 'ready');
+  assert.equal(getEl('#account').children[0].textContent, 'Sign in');
 });

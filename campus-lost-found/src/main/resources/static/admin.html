@@ -58,6 +58,21 @@
         <p>Authenticator enabled.</p>
         <p id="admin-backup-count"></p>
         <a href="/">Browse reports</a>
+        <details class="admin-create">
+          <summary>Add administrator</summary>
+          <p>Create a separate account. The new admin connects their own authenticator when they first sign in.</p>
+          <form id="admin-create-form">
+            <label>Name<input name="name" required maxlength="80" autocomplete="off"></label>
+            <label>New admin email<input name="email" type="email" required maxlength="180" autocomplete="off"></label>
+            <label>New admin initial password<input name="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+            <label>Your current password<input name="currentPassword" type="password" required maxlength="72" autocomplete="current-password"></label>
+            <label>Your fresh authenticator code<input name="code" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code"></label>
+            <p>Use a new code. The code you used to sign in has already been used.</p>
+            <button class="button primary" type="submit">Add administrator</button>
+            <p class="form-error" role="alert"></p>
+            <p id="admin-create-result" role="status" aria-live="polite"></p>
+          </form>
+        </details>
       </section>
       <button id="admin-signout" class="link-button" type="button" hidden>Sign out</button>
     </section>

@@ -7,6 +7,7 @@ A Spring Boot application for reporting lost and found items on campus. The fron
 - Student Google sign-in restricted to verified `@mc.vjti.ac.in` Google Workspace accounts. First sign-in creates an account; returning students keep their reports and claims.
 - Local demo login with Mayank and Test accounts. Production disables shared demo sign-in.
 - Admin password sign-in with authenticator setup, a six-digit code and ten single-use backup codes.
+- Additional admin account creation from the admin account page, confirmed with the current admin's password and a fresh authenticator code.
 - Public noticeboard with report type, category, subtype and keyword search filters (latest 200 reports).
 - Lost and found report creation with a validated 37-subtype taxonomy.
 - Report management: students can edit their own open reports (if no claims have been submitted) or remove them with confirmation via soft-deletion (`CANCELLED`).
@@ -118,6 +119,12 @@ The password step creates a five-minute sign-in challenge. ADMIN access is grant
 After confirming admin sign-in, remove `ADMIN_INITIAL_PASSWORD` from Render. Keep `ADMIN_EMAIL` and `ADMIN_MFA_KEY`. Restarts preserve the existing password, authenticator and backup-code usage. Changing the initial password variable does not reset an existing account.
 
 The admin account page shows authenticator status and the number of remaining backup codes. Claim review, decisions and handover controls are the following milestone.
+
+To add another administrator, sign in as an admin and expand **Add administrator** on the admin account page. Enter the new admin's name, email and initial password, then confirm with your own password and a fresh authenticator code. The new admin signs in through the same admin page and connects their own authenticator. Their password, authenticator secret and backup codes are separate records. Existing student accounts cannot be overwritten or promoted through this form.
+
+Every fully authenticated admin can create additional admins after confirming their password and authenticator. `ADMIN_EMAIL` provisions the first account during setup. Additional admins sign in using their own database-backed accounts.
+
+The report page checks the current session before loading report settings. Its header shows **Checking account** until the check completes, identifies an authenticated admin, and offers a retry when the check fails.
 
 ## Matching Engine V2
 

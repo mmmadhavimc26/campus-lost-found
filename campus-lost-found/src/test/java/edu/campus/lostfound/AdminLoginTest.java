@@ -85,6 +85,89 @@ class AdminLoginTest {
     }
 
     @Test
+    void browsingReportsAndReturningToAdminKeepsTheAuthenticatedSession() throws Exception {
+        MockHttpSession session = start();
+        assertThat(verify(session, AdminMfa.code(setupSecret(session), Instant.now().getEpochSecond() / 30))
+            .getResponse().getStatus()).isEqualTo(200);
+        String sessionId = session.getId();
+        for (String path : List.of("/", "/app.js", "/api/csrf", "/api/options", "/api/auth/options", "/api/me/reports", "/api/reports", "/admin.html", "/api/admin/account")) {
+            mvc.perform(get(path).session(session)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/me").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        assertThat(session.getId()).isEqualTo(sessionId);
+    }
+
+    private String freshAdminCode() {
+        CampusUser admin = users.findByEmail(EMAIL).orElseThrow();
+        return AdminMfa.code(mfa.decrypt(admin.mfaSecret), admin.lastTotpStep + 1);
+    }
+
+    private Map<String, String> newAdmin(String email, String code) {
+        return Map.of("name", "Security Staff", "email", email, "password", "another-admin-password-42",
+            "currentPassword", PASSWORD, "code", code);
+    }
+
+    @Test
+    void existingAdminCanCreateAnotherWhoSignsInAndEnrolsTheirOwnAuthenticator() throws Exception {
+        MockHttpSession session = start();
+        byte[] firstSecret = setupSecret(session);
+        assertThat(verify(session, AdminMfa.code(firstSecret, Instant.now().getEpochSecond() / 30))
+            .getResponse().getStatus()).isEqualTo(200);
+        mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(newAdmin("second@example.test", freshAdminCode()))))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("ADMIN"))
+            .andExpect(jsonPath("$.passwordHash").doesNotExist());
+        CampusUser second = users.findByEmail("second@example.test").orElseThrow();
+        assertThat(second.role).isEqualTo("ADMIN");
+        assertThat(second.mfaSecret).isNull();
+        var result = mvc.perform(post("/api/admin/auth/start").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("email", second.email, "password", "another-admin-password-42"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.setupRequired").value(true)).andReturn();
+        var secondSession = (MockHttpSession) result.getRequest().getSession(false);
+        byte[] secondSecret = setupSecret(secondSession);
+        assertThat(secondSecret).isNotEqualTo(firstSecret);
+        assertThat(verify(secondSession, AdminMfa.code(secondSecret, Instant.now().getEpochSecond() / 30))
+            .getResponse().getStatus()).isEqualTo(200);
+        mvc.perform(get("/api/admin/account").session(secondSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(second.email))
+            .andExpect(jsonPath("$.recoveryCodesRemaining").value(10));
+    }
+
+    @Test
+    void accountCreationRequiresAdminAccessAndFreshPasswordAndAuthenticatorProof() throws Exception {
+        var input = newAdmin("second@example.test", "123456");
+        mvc.perform(post("/api/admin/accounts").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input)))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/admin/accounts").with(user("student@mc.vjti.ac.in").roles("STUDENT")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input)))
+            .andExpect(status().isForbidden());
+        MockHttpSession session = start();
+        String used = AdminMfa.code(setupSecret(session), Instant.now().getEpochSecond() / 30);
+        assertThat(verify(session, used).getResponse().getStatus()).isEqualTo(200);
+        mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(newAdmin("second@example.test", used))))
+            .andExpect(status().isUnauthorized());
+        var wrongPassword = new java.util.HashMap<>(newAdmin("second@example.test", freshAdminCode()));
+        wrongPassword.put("currentPassword", "wrong-password");
+        mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(wrongPassword)))
+            .andExpect(status().isUnauthorized());
+        assertThat(users.findByEmail("second@example.test")).isEmpty();
+    }
+
+    @Test
+    void creationCannotPromoteOrOverwriteExistingStudentAccounts() throws Exception {
+        MockHttpSession session = start();
+        assertThat(verify(session, AdminMfa.code(setupSecret(session), Instant.now().getEpochSecond() / 30))
+            .getResponse().getStatus()).isEqualTo(200);
+        CampusUser student = users.saveAndFlush(new CampusUser("Student", "student@mc.vjti.ac.in", "UNUSED"));
+        mvc.perform(post("/api/admin/accounts").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(newAdmin(student.email, freshAdminCode()))))
+            .andExpect(status().isConflict());
+        assertThat(users.findById(student.id).orElseThrow().role).isEqualTo("STUDENT");
+    }
+
+    @Test
     void setupCreatesAdminSessionAndTenHashedBackupCodesAndLogoutWorks() throws Exception {
         MockHttpSession session = start();
         String oldId = session.getId();

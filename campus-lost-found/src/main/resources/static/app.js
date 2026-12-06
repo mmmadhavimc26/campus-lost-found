@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const state = {
   user: null,
+  accountStatus: 'loading',
   lastUserId: null,
   auth: {googleEnabled: false, demoEnabled: false},
   view: 'browse',
@@ -43,6 +44,7 @@ async function loadToken() {
 function requestLogin() {
   if (state.user) state.lastUserId = state.user.id;
   state.user = null;
+  state.accountStatus = 'ready';
   state.csrf = null;
   renderAccount();
   $('#auth-dialog .form-error').textContent = 'Your session ended. Sign in again to continue. Your form is still here.';
@@ -76,6 +78,25 @@ async function api(path, options = {}, csrfRetried = false) {
 
 function openDialog(id) {
   $('#' + id).showModal();
+}
+
+async function loadAccount() {
+  try {
+    const response = await fetch('/api/me', {cache: 'no-store', credentials: 'same-origin'});
+    if (response.status === 401) {
+      state.user = null;
+    } else {
+      if (!response.ok) throw new Error('Could not check your account. Please try again.');
+      state.user = await response.json();
+      state.lastUserId = state.user.id;
+    }
+    state.accountStatus = 'ready';
+    renderAccount();
+  } catch (error) {
+    state.accountStatus = 'error';
+    renderAccount();
+    throw error;
+  }
 }
 
 function saveSignInDraft() {
@@ -124,6 +145,12 @@ function restoreSignInDraft() {
 
 function requireLogin() {
   if (state.user) return true;
+  if (state.accountStatus !== 'ready') {
+    showMessage(state.accountStatus === 'loading'
+      ? 'Checking your account. Please try again in a moment.'
+      : 'Could not check your account. Use Retry sign-in check at the top of the page.');
+    return false;
+  }
   openDialog('auth-dialog');
   return false;
 }
@@ -145,12 +172,20 @@ function renderAccount() {
   const container = $('#account');
   container.replaceChildren();
   if (!state.user) {
+    if (state.accountStatus !== 'ready') {
+      const checking = state.accountStatus === 'loading';
+      const button = element('button', 'button secondary', checking ? 'Checking account…' : 'Retry sign-in check');
+      button.disabled = checking;
+      button.onclick = () => window.location.reload();
+      container.append(button);
+      return;
+    }
     const button = element('button', 'button secondary', 'Sign in');
     button.onclick = () => openDialog('auth-dialog');
     container.append(button);
     return;
   }
-  container.append(element('span', '', state.user.name));
+  container.append(element('span', '', state.user.name + (state.user.role === 'ADMIN' ? ' (admin)' : '')));
   if (state.user.role === 'ADMIN') {
     const admin = element('a', 'link-button', 'Admin account');
     admin.href = '/admin.html';
@@ -441,6 +476,7 @@ handleForm('auth-form', async data => {
   await api('/auth/demo', {method: 'POST', body: JSON.stringify(data)});
   await loadToken();
   state.user = await api('/me');
+  state.accountStatus = 'ready';
   state.lastUserId = state.user.id;
   $('#auth-dialog').close();
   renderAccount();
@@ -484,6 +520,7 @@ handleForm('claim-form', async data => {
 
 async function initialise() {
   try {
+    await loadAccount();
     await loadToken();
     state.options = await api('/options');
     state.auth = await api('/auth/options');
@@ -520,13 +557,6 @@ async function initialise() {
     const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     $('#report-form [name=eventDate]').max = today;
     $('#edit-form [name=eventDate]').max = today;
-    const response = await fetch('/api/me');
-    if (response.ok) {
-      state.user = await response.json();
-      state.lastUserId = state.user.id;
-      await refreshMyReportIds();
-    }
-    renderAccount();
     const parameters = new URLSearchParams(window.location.search);
     const signin = parameters.get('signin');
     await setView(signin === 'success' && state.user ? 'mine' : 'browse');

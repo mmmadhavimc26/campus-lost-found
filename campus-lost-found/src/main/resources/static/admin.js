@@ -105,6 +105,13 @@ adminForm('admin-code-form', async input => {
   }
 });
 
+adminForm('admin-create-form', async input => {
+  adminElement('#admin-create-result').textContent = '';
+  const created = await adminRequest('/admin/accounts', 'POST', input);
+  adminElement('#admin-create-form').reset();
+  adminElement('#admin-create-result').textContent = created.name + "'s admin account is ready. Share the initial password privately. They can sign in and set up their own authenticator.";
+});
+
 adminElement('#admin-backup-toggle').onclick = () => {
   backupMode = !backupMode;
   adminElement('#admin-code').value = '';
@@ -146,6 +153,8 @@ adminElement('#admin-signout').onclick = async () => {
     adminElement('#admin-backup-list').textContent = '';
     adminElement('#admin-signout').hidden = true;
     adminElement('#admin-password-form').reset();
+    adminElement('#admin-create-form').reset();
+    adminElement('#admin-create-result').textContent = '';
     adminStage('admin-password-form', 'You have signed out.');
     await adminToken();
   } catch (error) {

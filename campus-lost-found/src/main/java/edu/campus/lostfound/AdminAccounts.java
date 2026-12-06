@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AdminAccounts implements ApplicationRunner {
+    record Creation(CampusUser user, boolean alreadyExists) {}
     record Verification(CampusUser user, List<String> recoveryCodes) {
         static Verification failed() { return new Verification(null, List.of()); }
     }
@@ -65,14 +66,14 @@ class AdminAccounts implements ApplicationRunner {
     }
 
     boolean configured() {
-        return mfa.configured() && users.existsByEmailAndRole(email, "ADMIN");
+        return mfa.configured() && users.existsByRoleAndEnabledTrue("ADMIN");
     }
 
     @Transactional
     public CampusUser checkPassword(String suppliedEmail, String password) {
         if (!mfa.configured() || password.getBytes(StandardCharsets.UTF_8).length > 72) return null;
         CampusUser candidate = users.findByEmail(suppliedEmail.strip().toLowerCase(Locale.ROOT)).orElse(null);
-        if (candidate == null || !"ADMIN".equals(candidate.role) || !email.equals(candidate.email)) {
+        if (candidate == null || !"ADMIN".equals(candidate.role)) {
             passwords.matches(password, dummyPassword);
             return null;
         }
@@ -133,6 +134,40 @@ class AdminAccounts implements ApplicationRunner {
         admin.authFailures = 0;
         admin.lockedUntil = null;
         return false;
+    }
+
+    @Transactional
+    public Creation createAdmin(String currentEmail, String name, String newEmail, String newPassword,
+                                String currentPassword, String code) {
+        String normalizedEmail = newEmail.strip().toLowerCase(Locale.ROOT);
+        CampusUser caller = users.findByEmail(currentEmail).orElse(null);
+        if (caller == null) return new Creation(null, false);
+        CampusUser admin = users.lockById(caller.id).orElseThrow();
+        Instant now = Instant.now();
+        if (!admin.enabled || !"ADMIN".equals(admin.role) || admin.mfaSecret == null || locked(admin, now)) {
+            return new Creation(null, false);
+        }
+        if (currentPassword.getBytes(StandardCharsets.UTF_8).length > 72 || !passwords.matches(currentPassword, admin.passwordHash)) {
+            failedAttempt(admin, now);
+            return new Creation(null, false);
+        }
+        long step = AdminMfa.matchingStep(mfa.decrypt(admin.mfaSecret), code.strip(), now, admin.lastTotpStep);
+        if (step < 0) {
+            failedAttempt(admin, now);
+            return new Creation(null, false);
+        }
+        if (users.existsByEmail(normalizedEmail)) return new Creation(null, true);
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("The new password must fit within 72 UTF-8 bytes.");
+        }
+        CampusUser created = new CampusUser(name.strip(), normalizedEmail, passwords.encode(newPassword));
+        created.role = "ADMIN";
+        users.saveAndFlush(created);
+        admin.lastTotpStep = step;
+        admin.authFailures = 0;
+        admin.lockedUntil = null;
+        users.saveAndFlush(admin);
+        return new Creation(created, false);
     }
 
     private void failedAttempt(CampusUser admin, Instant now) {

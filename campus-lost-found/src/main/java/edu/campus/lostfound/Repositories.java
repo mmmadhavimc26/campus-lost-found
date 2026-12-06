@@ -11,6 +11,7 @@ interface Users extends JpaRepository<CampusUser, Long> {
     Optional<CampusUser> findByGoogleSubject(String subject);
     boolean existsByEmail(String email);
     boolean existsByEmailAndRole(String email, String role);
+    boolean existsByRoleAndEnabledTrue(String role);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from CampusUser user where user.id = :id")
     Optional<CampusUser> lockById(Long id);

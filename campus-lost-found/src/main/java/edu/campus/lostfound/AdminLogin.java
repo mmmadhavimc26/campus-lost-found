@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Email;
 import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
@@ -32,6 +33,11 @@ class AdminLogin {
     record Setup(String secret, String qrImage) {}
     record SignedIn(Api.UserView user, List<String> recoveryCodes) {}
     record Account(String email, boolean authenticatorEnabled, long recoveryCodesRemaining) {}
+    record NewAdmin(@NotBlank @Size(max=80) String name,
+                    @NotBlank @Email @Size(max=180) String email,
+                    @NotBlank @Size(min=12,max=72) String password,
+                    @NotBlank @Size(max=72) String currentPassword,
+                    @NotBlank @Size(max=6) String code) {}
 
     private final AdminAccounts accounts;
     private final AdminMfa mfa;
@@ -113,6 +119,19 @@ class AdminLogin {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin access is unavailable.");
         }
         return new Account(admin.email, true, recoveryCodes.countByUserIdAndUsedAtIsNull(admin.id));
+    }
+
+    @PostMapping("/accounts")
+    @ResponseStatus(HttpStatus.CREATED)
+    Api.UserView createAdmin(@Valid @RequestBody NewAdmin input, Principal principal) {
+        if (input.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The new password must fit within 72 UTF-8 bytes.");
+        }
+        var result = accounts.createAdmin(principal.getName(), input.name(), input.email(), input.password(), input.currentPassword(), input.code());
+        if (result.alreadyExists()) throw new ResponseStatusException(HttpStatus.CONFLICT, "An account already uses that email address.");
+        if (result.user() == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+            "Check your password and use a fresh authenticator code. The code used to sign in cannot be reused.");
+        return new Api.UserView(result.user().id, result.user().name, result.user().role);
     }
 
     private Pending pending(HttpServletRequest request) {
