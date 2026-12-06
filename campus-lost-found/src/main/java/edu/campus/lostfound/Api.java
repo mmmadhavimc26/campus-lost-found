@@ -8,6 +8,7 @@ import java.util.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
@@ -36,7 +37,18 @@ class Api {
     record MatchView(ReportView report, int score, String classification, String reason) {}
     record ClaimView(Long id, ReportView report, String status, String privateDetails, Instant createdAt) {}
     static ReportView view(ItemReport r) { return new ReportView(r.id,r.kind,r.title,r.category,r.subtype,r.location,r.eventDate,r.description,r.status); }
-    private CampusUser current(Principal p) { return users.findByEmail(p.getName()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)); }
+    private CampusUser current(Principal principal) {
+        CampusUser user;
+        if (principal instanceof OAuth2AuthenticationToken google && "google".equals(google.getAuthorizedClientRegistrationId())) {
+            user = users.findByGoogleSubject(google.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        } else {
+            user = users.findByEmail(principal.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        }
+        if (!user.enabled) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is disabled.");
+        return user;
+    }
     private ItemReport report(Long id) { return reports.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Report not found.")); }
 
     @GetMapping("/health") Map<String,String> health() { return Map.of("status","UP","milestone","1"); }

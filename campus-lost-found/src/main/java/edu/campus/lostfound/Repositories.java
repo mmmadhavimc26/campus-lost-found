@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface Users extends JpaRepository<CampusUser, Long> {
     Optional<CampusUser> findByEmail(String email);
+    Optional<CampusUser> findByGoogleSubject(String subject);
     boolean existsByEmail(String email);
 }
 interface Reports extends JpaRepository<ItemReport, Long> {

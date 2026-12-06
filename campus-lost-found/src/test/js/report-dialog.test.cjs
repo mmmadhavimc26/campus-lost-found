@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../main/resources/static/app.js'), 'utf8');
 // Exclude the automatic initialise() call at the bottom when executing in unit tests
-const appSource = source.replace(/initialise\(\);?\s*$/, '') + '\nglobalThis.app = {state, syncSubtypes, openReportDialog, startEdit, confirmDelete};';
+const appSource = source.replace(/initialise\(\);?\s*$/, '') + '\nglobalThis.app = {state, syncSubtypes, openReportDialog, startEdit, confirmDelete, saveSignInDraft, restoreSignInDraft};';
 
 function mockElement(tag = 'div') {
   const children = [];
@@ -65,7 +65,15 @@ function createDOMContext() {
   const context = {
     document,
     URLSearchParams,
-    FormData: class { constructor(f) {} },
+    sessionStorage: {
+      getItem: key => elements.get('storage:' + key) || null,
+      setItem: (key, value) => elements.set('storage:' + key, value),
+      removeItem: key => elements.delete('storage:' + key)
+    },
+    FormData: class {
+      constructor(form) { this.form = form; }
+      *[Symbol.iterator]() { yield* Object.entries(this.form.testFields || {}); }
+    },
     fetch: async () => ({ ok: true, json: async () => ({}) })
   };
 
@@ -182,4 +190,42 @@ test('edit report dialog initializes with report category/subtype and updates on
   app.syncSubtypes('edit-category', 'edit-subtype');
   assert.equal(subSelect.value, 'LAPTOP');
   assert.deepEqual(subSelect.children.map(c => c.value), ['LAPTOP', 'PHONE', 'OTHER_ELECTRONICS']);
+});
+
+test('keeps a private claim draft through Google sign-in for the same student', () => {
+  const {context, getEl} = createDOMContext();
+  vm.runInNewContext(appSource, context);
+  const {app} = context;
+  app.state.user = {id: 41, name: 'Mayank'};
+  app.state.claimId = 12;
+  const form = getEl('#claim-dialog form');
+  const details = {value: ''};
+  form.testFields = {privateDetails: 'A hidden green mark under the buckle.'};
+  form.elements = {namedItem: name => name === 'privateDetails' ? details : null};
+  getEl('#claim-item').textContent = 'Black backpack — Report #12';
+  getEl('#claim-dialog').open = true;
+  app.saveSignInDraft();
+  getEl('#claim-dialog').open = false;
+  app.state.claimId = null;
+  app.restoreSignInDraft();
+  assert.equal(app.state.claimId, 12);
+  assert.equal(details.value, 'A hidden green mark under the buckle.');
+  assert.equal(getEl('#claim-dialog').open, true);
+  assert.equal(context.sessionStorage.getItem('campus-signin-draft'), null);
+});
+
+test('discards a saved private draft when a different Google student signs in', () => {
+  const {context, getEl} = createDOMContext();
+  vm.runInNewContext(appSource, context);
+  const {app} = context;
+  app.state.user = {id: 41};
+  getEl('#claim-dialog').open = true;
+  getEl('#claim-dialog form').testFields = {privateDetails: 'Private ownership details'};
+  app.saveSignInDraft();
+  getEl('#claim-dialog').open = false;
+  app.state.user = {id: 42};
+  app.restoreSignInDraft();
+  assert.equal(getEl('#claim-dialog').open, false);
+  assert.equal(context.sessionStorage.getItem('campus-signin-draft'), null);
+  assert.match(getEl('#message-text').textContent, /different account/);
 });

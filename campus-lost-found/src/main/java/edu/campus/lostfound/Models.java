@@ -8,6 +8,7 @@ class CampusUser {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
     @Column(nullable=false) String name;
     @Column(nullable=false, unique=true) String email;
+    @Column(name="google_subject", unique=true, length=255) String googleSubject;
     @Column(name="password_hash", nullable=false) String passwordHash;
     boolean enabled = true;
     protected CampusUser() {}

@@ -104,6 +104,8 @@ dialog { width: min(530px, calc(100% - 30px)); max-height: 90vh; padding: 25px; 
 dialog::backdrop { background: #18233280; }
 dialog.wide { width: min(850px, calc(100% - 30px)); }
 dialog h2 { margin: 0 30px 20px 0; font-size: 21px; }
+.google-login { display: inline-block; text-align: center; text-decoration: none; }
+#auth-form:not([hidden]) { margin-top: 20px; }
 dialog label { margin-bottom: 16px; }
 dialog input, dialog select, dialog textarea { display: block; margin-top: 5px; }
 dialog .report-list { border: 1px solid var(--border); margin-top: 15px; }

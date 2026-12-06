@@ -1,6 +1,8 @@
 const $ = selector => document.querySelector(selector);
 const state = {
   user: null,
+  lastUserId: null,
+  auth: {googleEnabled: false, demoEnabled: false},
   view: 'browse',
   kind: 'ALL',
   reports: [],
@@ -38,11 +40,12 @@ async function loadToken() {
   state.csrf = await response.json();
 }
 
-function requestDemoLogin() {
+function requestLogin() {
+  if (state.user) state.lastUserId = state.user.id;
   state.user = null;
   state.csrf = null;
   renderAccount();
-  $('#auth-dialog .form-error').textContent = 'Your session ended. Choose your demo student again. Your form details have been kept.';
+  $('#auth-dialog .form-error').textContent = 'Your session ended. Sign in again to continue. Your form is still here.';
   if (!$('#auth-dialog').open) openDialog('auth-dialog');
 }
 
@@ -64,8 +67,8 @@ async function api(path, options = {}, csrfRetried = false) {
     return api(path, options, true);
   }
   if (response.status === 401) {
-    requestDemoLogin();
-    throw new Error('Your session ended. Choose a demo student again, then submit the form. Your details have been kept.');
+    requestLogin();
+    throw new Error('Your session ended. Sign in again, then submit the form. Your details have been kept.');
   }
   if (!response.ok) throw new Error(data.message || `Request failed (${response.status}).`);
   return data;
@@ -73,6 +76,50 @@ async function api(path, options = {}, csrfRetried = false) {
 
 function openDialog(id) {
   $('#' + id).showModal();
+}
+
+function saveSignInDraft() {
+  const id = ['report-dialog', 'claim-dialog', 'edit-dialog'].find(dialog => $('#' + dialog).open);
+  if (!id) return;
+  const form = $('#' + id + ' form');
+  const draft = {
+    dialog: id,
+    userId: state.user ? state.user.id : state.lastUserId,
+    fields: Object.fromEntries(new FormData(form)),
+    claimId: state.claimId,
+    editId: state.editId,
+    claimTitle: $('#claim-item').textContent
+  };
+  sessionStorage.setItem('campus-signin-draft', JSON.stringify(draft));
+}
+
+function restoreSignInDraft() {
+  const saved = sessionStorage.getItem('campus-signin-draft');
+  sessionStorage.removeItem('campus-signin-draft');
+  if (!saved) return;
+  const draft = JSON.parse(saved);
+  if (!state.user || draft.userId !== state.user.id) {
+    showMessage('You signed in with a different account. Please start a new report or claim.');
+    return;
+  }
+  if (!['report-dialog', 'claim-dialog', 'edit-dialog'].includes(draft.dialog)) return;
+  const form = $('#' + draft.dialog + ' form');
+  const fields = draft.fields;
+  if (draft.dialog !== 'claim-dialog') {
+    const prefix = draft.dialog === 'report-dialog' ? 'report' : 'edit';
+    $('#' + prefix + '-category').value = fields.category;
+    syncSubtypes(prefix + '-category', prefix + '-subtype', fields.subtype);
+  }
+  for (const [name, value] of Object.entries(fields)) {
+    const input = form.elements.namedItem(name);
+    if (input && typeof value === 'string') input.value = value;
+  }
+  state.claimId = draft.claimId;
+  state.editId = draft.editId;
+  $('#claim-item').textContent = draft.claimTitle;
+  form.querySelector('.form-error').textContent = '';
+  openDialog(draft.dialog);
+  showMessage('You are signed in again. Your form is ready to submit.');
 }
 
 function requireLogin() {
@@ -98,7 +145,7 @@ function renderAccount() {
   const container = $('#account');
   container.replaceChildren();
   if (!state.user) {
-    const button = element('button', 'button secondary', 'Demo login');
+    const button = element('button', 'button secondary', 'Sign in');
     button.onclick = () => openDialog('auth-dialog');
     container.append(button);
     return;
@@ -109,7 +156,9 @@ function renderAccount() {
     try {
       await api('/auth/logout', {method: 'POST'});
       state.user = null;
+      state.lastUserId = null;
       state.myReportIds = new Set();
+      try { sessionStorage.removeItem('campus-signin-draft'); } catch {}
       await loadToken();
       renderAccount();
       await setView('browse');
@@ -343,6 +392,14 @@ function handleForm(id, submit) {
 }
 
 $('#open-auth').onclick = () => openDialog('auth-dialog');
+$('#google-login').onclick = event => {
+  try {
+    saveSignInDraft();
+  } catch {
+    event.preventDefault();
+    $('#auth-dialog .form-error').textContent = 'Your browser could not save this form. Copy your details, close the form and sign in again.';
+  }
+};
 $('#open-report').onclick = openReportDialog;
 $('#dismiss-message').onclick = () => { $('#message').hidden = true; };
 for (const button of document.querySelectorAll('[data-close]')) {
@@ -379,6 +436,7 @@ handleForm('auth-form', async data => {
   await api('/auth/demo', {method: 'POST', body: JSON.stringify(data)});
   await loadToken();
   state.user = await api('/me');
+  state.lastUserId = state.user.id;
   $('#auth-dialog').close();
   renderAccount();
   await refreshMyReportIds();
@@ -423,11 +481,18 @@ async function initialise() {
   try {
     await loadToken();
     state.options = await api('/options');
-    const accounts = await api('/auth/demo-accounts');
-    for (const account of accounts) {
-      const option = element('option', '', account.name);
-      option.value = account.key;
-      $('#demo-account').append(option);
+    state.auth = await api('/auth/options');
+    $('#google-login').hidden = !state.auth.googleEnabled;
+    $('#auth-form').hidden = !state.auth.demoEnabled;
+    $('#demo-notice').hidden = !state.auth.demoEnabled;
+    $('#auth-unavailable').hidden = state.auth.googleEnabled || state.auth.demoEnabled;
+    if (state.auth.demoEnabled) {
+      const accounts = await api('/auth/demo-accounts');
+      for (const account of accounts) {
+        const option = element('option', '', account.name);
+        option.value = account.key;
+        $('#demo-account').append(option);
+      }
     }
     for (const [id, values] of [
       ['report-category', state.options.categories],
@@ -453,10 +518,30 @@ async function initialise() {
     const response = await fetch('/api/me');
     if (response.ok) {
       state.user = await response.json();
+      state.lastUserId = state.user.id;
       await refreshMyReportIds();
     }
     renderAccount();
-    await setView('browse');
+    const parameters = new URLSearchParams(window.location.search);
+    const signin = parameters.get('signin');
+    await setView(signin === 'success' && state.user ? 'mine' : 'browse');
+    if (signin === 'success' && state.user) {
+      try { restoreSignInDraft(); } catch { showMessage('You are signed in. Please open your form again.'); }
+    } else if (signin) {
+      const messages = {
+        college_only: 'Please use your @mc.vjti.ac.in college Google account.',
+        account_disabled: 'This account has been disabled.',
+        account_conflict: 'This email is already linked to another account.',
+        required: 'Sign in to continue.'
+      };
+      $('#auth-dialog .form-error').textContent = messages[signin] || 'Google sign-in did not finish. Please try again.';
+      openDialog('auth-dialog');
+    }
+    if (signin) {
+      parameters.delete('signin');
+      const query = parameters.toString();
+      window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+    }
   } catch (error) {
     showEmpty($('#cards'), 'Could not load the reports. ' + error.message);
   }

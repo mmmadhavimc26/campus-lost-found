@@ -54,9 +54,9 @@ class FlywayV3IdempotencyTest {
             }
         }
 
-        // Step 3: Run Flyway to migrate to latest (V3)
         Flyway flywayToLatest = Flyway.configure()
             .dataSource(dbUrl, "sa", "")
+            .target("3")
             .load();
         var migrationResult = flywayToLatest.migrate();
 

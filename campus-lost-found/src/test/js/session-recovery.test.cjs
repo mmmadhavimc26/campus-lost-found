@@ -50,13 +50,13 @@ test('refreshes a rejected token once and retains the submitted evidence', async
   assert.equal(client.calls[2].options.body, body);
 });
 
-test('prompts for demo re-entry after the session has disappeared', async () => {
+test('prompts for sign-in after the session has disappeared', async () => {
   const client = clientFor([csrfFailure(), freshToken(), response(401, {code: 'SIGN_IN_REQUIRED'})]);
-  await assert.rejects(client.api('/reports/3/claims', {method: 'POST', body: '{}'}), /Choose a demo student again/);
+  await assert.rejects(client.api('/reports/3/claims', {method: 'POST', body: '{}'}), /Sign in again/);
   assert.equal(client.state.user, null);
   assert.equal(client.state.csrf, null);
   assert.equal(client.nodes.get('#auth-dialog').open, true);
-  assert.match(client.nodes.get('#auth-dialog .form-error').textContent, /details have been kept/);
+  assert.match(client.nodes.get('#auth-dialog .form-error').textContent, /form is still here/);
   assert.equal(client.calls.length, 3);
 });
 

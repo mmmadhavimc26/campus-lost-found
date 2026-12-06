@@ -4,22 +4,23 @@ A Spring Boot application for reporting lost and found items on campus. The fron
 
 ## Working features
 
-- Dummy student login: choose Mayank or Test. Sessions and CSRF protection remain enabled; no email, password or registration is required.
+- Student Google sign-in restricted to verified `@mc.vjti.ac.in` Google Workspace accounts. First sign-in creates an account; returning students keep their reports and claims.
+- Local demo login with Mayank and Test accounts. Production disables shared demo sign-in.
 - Public noticeboard with report type, category, subtype and keyword search filters (latest 200 reports).
 - Lost and found report creation with a validated 37-subtype taxonomy.
 - Report management: students can edit their own open reports (if no claims have been submitted) or remove them with confirmation via soft-deletion (`CANCELLED`).
 - Typo-tolerant ranked matching (Matching Engine V2) with strict textual evidence gating.
 - Duplicate report warnings that retain both reports.
 - Private text ownership evidence: one pending claim per student per found report.
-- Competing pending claims from different demo students, separated by account.
-- Idempotent Flyway database migrations (V1, V2, V3), automated test suites and Docker container configuration.
+- Competing pending claims from different students, separated by account.
+- Flyway database migrations (V1 through V4), automated test suites and Docker container configuration.
 
 ## Current status and planned work
 
 Implemented in this milestone:
 - Reports remain OPEN and claims remain PENDING.
 - Public noticeboard entries show general descriptions, categories, subtypes, campus zones and dates. Identifying details (serial numbers, hidden contents) are withheld from public view and stored only in private claims.
-- The dummy login allows evaluating workflows without real student credentials.
+- Google account IDs identify students across sign-ins. Email addresses and authentication details stay out of public reports.
 
 Planned for future milestones:
 - Staff evidence review interface.
@@ -47,7 +48,7 @@ macOS/Linux:
 sh ./mvnw spring-boot:run
 ```
 
-Open http://localhost:8080, select **Demo login**, choose Mayank or Test and continue. Three fictional demo reports are inserted when starting with an empty database. Set `SEED_DEMO=false` to start with a blank noticeboard. Local records persist under `data/`, which is excluded from Git.
+Open http://localhost:8080 and select **Sign in**. Local development offers Mayank and Test sample accounts. Google sign-in appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are configured. Three fictional demo reports are inserted when starting with an empty database. Set `SEED_DEMO=false` to start with a blank noticeboard. Local records persist under `data/`, which is excluded from Git.
 
 Run tests:
 
@@ -72,7 +73,24 @@ Two fixed demo students are provided:
 - **Mayank** (`mayank`, display: `Mayank (demo student)`)
 - **Test** (`bob`, display: `Test (demo student)`)
 
-Demo accounts share sessions across browsers. Use fictional details only; this mechanism is intended for evaluation and demonstration. Historical database accounts (such as `finder`) remain preserved in the database to maintain referential integrity with existing records, but cannot be selected for demo sign-in.
+Anyone using a local demo profile accesses the same sample student's records. Use fictional details with these profiles. Production sets `app.demo-login-enabled=false` and blocks both demo login endpoints. Historical accounts and their report associations remain in the database.
+
+## Student Google sign-in
+
+Create a Google OAuth client with application type **Web application**. Register both callback URLs:
+
+```text
+http://localhost:8080/login/oauth2/code/google
+https://campus-lost-found-7pw0.onrender.com/login/oauth2/code/google
+```
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server environment. The client secret stays on the backend. For local Google sign-in, set these variables in the same terminal before launching the app.
+
+Spring Security validates Google's ID token, OAuth state and OpenID Connect nonce. The backend requires a verified email ending in exactly `@mc.vjti.ac.in` and a Google Workspace `hd` claim equal to `mc.vjti.ac.in`. Personal accounts and other domains are rejected. New accounts receive the STUDENT role.
+
+The Google subject ID is stored uniquely in `app_users.google_subject`. Repeated and simultaneous sign-ins reuse the same account. An email collision with an existing account is rejected. Disabled students cannot sign in or continue using authenticated APIs. Students can sign out through the normal CSRF-protected logout endpoint.
+
+An interrupted report or claim form is temporarily saved in the tab's session storage when Google sign-in starts. It is restored only when the same student returns and removed from storage after restoration or sign-out.
 
 ## Matching Engine V2
 
@@ -148,6 +166,7 @@ Database schema management is fully automated via Flyway on application bootstra
 1. `V1__initial_schema.sql`: creates `app_users`, `reports`, `claims`, constraints and indexes.
 2. `V2__rename_demo_student.sql`: updates demo account display names.
 3. `V3__add_report_subtype.sql`: adds the `subtype` column idempotently (`ADD COLUMN IF NOT EXISTS`), backfills historical rows with category-specific generic fallbacks, enforces `NOT NULL`, and creates `idx_reports_matching_v2`.
+4. `V4__add_google_identity.sql`: adds the unique, nullable Google subject ID to existing student records.
 
 The V3 migration is idempotent: if the `subtype` column, constraints or indexes already exist in production, Flyway executes safely, preserves existing subtype values without overwriting them, and records version 3 in `flyway_schema_history`. Unexpected or null categories fail fast.
 
@@ -170,6 +189,8 @@ Configure the web service on Render with the following environment variables:
 | `DB_PASSWORD` | `<secret>` | Database password (required secret) |
 | `DB_PARAMS` | `?sslmode=require` | Enforces SSL encryption in transit |
 | `SEED_DEMO` | `false` | Set `false` in production; `true` seeds sample reports |
+| `GOOGLE_CLIENT_ID` | OAuth client ID | Enables student Google sign-in together with the secret |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret | Required secret for Google sign-in |
 
 Both `DB_USER` and `DB_PASSWORD` are strictly required in `application-prod.properties`; missing credentials fail fast at startup.
 
@@ -180,5 +201,5 @@ Both `DB_USER` and `DB_PASSWORD` are strictly required in `application-prod.prop
 
 ## Session handling and background keep-awake
 
-- In-memory sessions end upon container restart or redeployment. The frontend refreshes expired CSRF tokens automatically and prompts for demo account re-selection if the session has lapsed, preserving open form input.
+- In-memory sessions end upon container restart or redeployment. The frontend refreshes expired CSRF tokens automatically and prompts for sign-in if the session has lapsed. Google redirects preserve open form input for the same student.
 - A GitHub Actions workflow (`.github/workflows/keep-site-awake.yml`) pings `/api/health` every 10 minutes (at minutes 03, 13, 23, 33, 43 and 53 UTC) to reduce free-tier container sleep. It performs up to six HTTP GET retries and never mutates data.
