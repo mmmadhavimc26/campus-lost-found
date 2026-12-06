@@ -60,7 +60,7 @@ class Api {
             "locations", MatchingService.LOCATIONS
         );
     }
-    @GetMapping("/me") UserView me(Principal p) { CampusUser u=current(p); return new UserView(u.id,u.name,"STUDENT"); }
+    @GetMapping("/me") UserView me(Principal p) { CampusUser u=current(p); return new UserView(u.id,u.name,u.role); }
     @GetMapping("/reports") List<ReportView> browse() { return reports.findTop200ByStatusOrderByCreatedAtDesc("OPEN").stream().map(Api::view).toList(); }
     @GetMapping("/me/reports") List<ReportView> mine(Principal p) { return reports.findByOwnerIdOrderByCreatedAtDesc(current(p).id).stream().map(Api::view).toList(); }
     @PostMapping("/reports") @ResponseStatus(HttpStatus.CREATED)

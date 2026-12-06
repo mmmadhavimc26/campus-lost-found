@@ -10,9 +10,24 @@ class CampusUser {
     @Column(nullable=false, unique=true) String email;
     @Column(name="google_subject", unique=true, length=255) String googleSubject;
     @Column(name="password_hash", nullable=false) String passwordHash;
+    @Column(nullable=false, length=20) String role = "STUDENT";
+    @Column(name="mfa_secret", length=255) String mfaSecret;
+    @Column(name="last_totp_step", nullable=false) long lastTotpStep = -1;
+    @Column(name="auth_failures", nullable=false) int authFailures;
+    @Column(name="locked_until") Instant lockedUntil;
     boolean enabled = true;
     protected CampusUser() {}
     CampusUser(String name, String email, String hash) { this.name=name; this.email=email; this.passwordHash=hash; }
+}
+
+@Entity @Table(name="admin_recovery_codes")
+class AdminRecoveryCode {
+    @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
+    @Column(name="user_id", nullable=false) Long userId;
+    @Column(name="code_hash", nullable=false, unique=true, length=64) String codeHash;
+    @Column(name="used_at") Instant usedAt;
+    protected AdminRecoveryCode() {}
+    AdminRecoveryCode(Long userId, String codeHash) { this.userId = userId; this.codeHash = codeHash; }
 }
 
 @Entity @Table(name="reports")

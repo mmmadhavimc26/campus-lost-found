@@ -151,6 +151,11 @@ function renderAccount() {
     return;
   }
   container.append(element('span', '', state.user.name));
+  if (state.user.role === 'ADMIN') {
+    const admin = element('a', 'link-button', 'Admin account');
+    admin.href = '/admin.html';
+    container.append(admin);
+  }
   const button = element('button', 'link-button', 'Sign out');
   button.onclick = async () => {
     try {

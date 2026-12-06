@@ -6,6 +6,7 @@ A Spring Boot application for reporting lost and found items on campus. The fron
 
 - Student Google sign-in restricted to verified `@mc.vjti.ac.in` Google Workspace accounts. First sign-in creates an account; returning students keep their reports and claims.
 - Local demo login with Mayank and Test accounts. Production disables shared demo sign-in.
+- Admin password sign-in with authenticator setup, a six-digit code and ten single-use backup codes.
 - Public noticeboard with report type, category, subtype and keyword search filters (latest 200 reports).
 - Lost and found report creation with a validated 37-subtype taxonomy.
 - Report management: students can edit their own open reports (if no claims have been submitted) or remove them with confirmation via soft-deletion (`CANCELLED`).
@@ -13,7 +14,7 @@ A Spring Boot application for reporting lost and found items on campus. The fron
 - Duplicate report warnings that retain both reports.
 - Private text ownership evidence: one pending claim per student per found report.
 - Competing pending claims from different students, separated by account.
-- Flyway database migrations (V1 through V4), automated test suites and Docker container configuration.
+- Flyway database migrations (V1 through V5), automated test suites and Docker container configuration.
 
 ## Current status and planned work
 
@@ -92,6 +93,32 @@ The Google subject ID is stored uniquely in `app_users.google_subject`. Repeated
 
 An interrupted report or claim form is temporarily saved in the tab's session storage when Google sign-in starts. It is restored only when the same student returns and removed from storage after restoration or sign-out.
 
+## Admin sign-in and authenticator
+
+Set these server environment variables to provision the first administrator:
+
+| Variable | Value |
+| --- | --- |
+| `ADMIN_EMAIL` | The administrator's email address |
+| `ADMIN_INITIAL_PASSWORD` | A new password with at least 12 characters and at most 72 UTF-8 bytes |
+| `ADMIN_MFA_KEY` | A Base64-encoded encryption key generated from 32 random bytes |
+
+Generate the encryption key locally:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Store the key in the server environment and retain it across deployments. It encrypts the authenticator secret in PostgreSQL. The password is stored as a BCrypt hash when the admin account is first created. Existing student accounts retain the STUDENT role. Reusing a student's email for bootstrap fails without changing that account.
+
+Deploy, open **Sign in → Admin sign-in**, and enter the configured admin email and password. On first sign-in, scan the QR code with Google Authenticator or Microsoft Authenticator. Manual time-based setup is also available. Enter the six-digit code, then download or save the ten backup codes. Each backup code can replace the authenticator code once. After setup, sign-in requires the password followed by an authenticator or unused backup code.
+
+The password step creates a five-minute sign-in challenge. ADMIN access is granted after the second factor succeeds. Authenticator codes cannot be reused. Password and second-factor failures share a counter that locks the account for 15 minutes after five unsuccessful attempts. Backup code consumption and authenticator activation are serialized with a database row lock.
+
+After confirming admin sign-in, remove `ADMIN_INITIAL_PASSWORD` from Render. Keep `ADMIN_EMAIL` and `ADMIN_MFA_KEY`. Restarts preserve the existing password, authenticator and backup-code usage. Changing the initial password variable does not reset an existing account.
+
+The admin account page shows authenticator status and the number of remaining backup codes. Claim review, decisions and handover controls are the following milestone.
+
 ## Matching Engine V2
 
 When a student selects **Find matches** on a report, the backend evaluates candidate reports of the opposite type (`LOST` versus `FOUND`) in the same category. Candidates are evaluated symmetrically regardless of submission order.
@@ -167,6 +194,7 @@ Database schema management is fully automated via Flyway on application bootstra
 2. `V2__rename_demo_student.sql`: updates demo account display names.
 3. `V3__add_report_subtype.sql`: adds the `subtype` column idempotently (`ADD COLUMN IF NOT EXISTS`), backfills historical rows with category-specific generic fallbacks, enforces `NOT NULL`, and creates `idx_reports_matching_v2`.
 4. `V4__add_google_identity.sql`: adds the unique, nullable Google subject ID to existing student records.
+5. `V5__add_admin_authentication.sql`: adds roles, encrypted authenticator storage, failed-attempt tracking and hashed single-use backup codes.
 
 The V3 migration is idempotent: if the `subtype` column, constraints or indexes already exist in production, Flyway executes safely, preserves existing subtype values without overwriting them, and records version 3 in `flyway_schema_history`. Unexpected or null categories fail fast.
 

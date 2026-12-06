@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin sign-in · Campus Lost and Found</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-content">
+      <a class="site-name" href="/">Campus Lost and Found</a>
+      <a href="/">Back to reports</a>
+    </div>
+  </header>
+  <main class="admin-main">
+    <section class="help admin-panel">
+      <h1 id="admin-heading">Admin sign-in</h1>
+      <p id="admin-message" role="status" aria-live="polite">Checking sign-in settings…</p>
+      <form id="admin-password-form" hidden>
+        <label>Email<input name="email" type="email" autocomplete="username" required maxlength="180"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="72"></label>
+        <button class="button primary" type="submit">Continue</button>
+        <p class="form-error" role="alert"></p>
+      </form>
+      <section id="admin-setup" hidden>
+        <h2>Set up your authenticator</h2>
+        <p>Open Google Authenticator or Microsoft Authenticator, add an account and scan this QR code.</p>
+        <img id="admin-qr" width="280" height="280" alt="QR code for setting up your admin authenticator">
+        <details>
+          <summary>Enter the key manually</summary>
+          <p>Choose a time-based code and enter this key.</p>
+          <code id="admin-setup-key"></code>
+        </details>
+      </section>
+      <form id="admin-code-form" hidden>
+        <label id="admin-code-label" for="admin-code">Authenticator code</label>
+        <input id="admin-code" name="code" type="text" autocomplete="one-time-code" required maxlength="40" inputmode="numeric">
+        <p id="admin-code-help">Enter the current six-digit code from your authenticator.</p>
+        <button class="button primary" type="submit">Sign in</button>
+        <button id="admin-backup-toggle" class="link-button" type="button" hidden>Use a backup code</button>
+        <button id="admin-start-again" class="link-button" type="button">Start again</button>
+        <p class="form-error" role="alert"></p>
+      </form>
+      <section id="admin-backups" hidden>
+        <h2>Save your backup codes</h2>
+        <p>Keep these somewhere safe. Each code can replace an authenticator code once if you lose access to your phone.</p>
+        <pre id="admin-backup-list"></pre>
+        <button id="admin-download-codes" class="button secondary" type="button">Download codes</button>
+        <button id="admin-codes-saved" class="button primary" type="button">I've saved my codes</button>
+        <p class="form-error" role="alert"></p>
+      </section>
+      <section id="admin-account" hidden>
+        <h2>Admin account</h2>
+        <p id="admin-email"></p>
+        <p>Authenticator enabled.</p>
+        <p id="admin-backup-count"></p>
+        <a href="/">Browse reports</a>
+      </section>
+      <button id="admin-signout" class="link-button" type="button" hidden>Sign out</button>
+    </section>
+  </main>
+</body>
+</html>

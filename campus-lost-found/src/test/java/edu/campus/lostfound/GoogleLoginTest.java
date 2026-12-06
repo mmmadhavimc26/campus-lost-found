@@ -3,6 +3,7 @@ package edu.campus.lostfound;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,9 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -36,6 +39,7 @@ class GoogleLoginTest {
     @Autowired Users users;
     @Autowired Reports reports;
     @Autowired Claims claims;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void clearRecords() {
@@ -125,6 +129,20 @@ class GoogleLoginTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void reusesTheSameGoogleAccountCommittedBetweenTheSubjectAndEmailLookups() {
+        CampusUser committed = new CampusUser("Mayank", "student@mc.vjti.ac.in", "GOOGLE_SIGN_IN_ONLY");
+        committed.id = 500L;
+        committed.googleSubject = "same-subject";
+        Users concurrentUsers = mock(Users.class);
+        when(concurrentUsers.findByGoogleSubject("same-subject")).thenReturn(Optional.empty());
+        when(concurrentUsers.findByEmail(committed.email)).thenReturn(Optional.of(committed));
+        when(concurrentUsers.saveAndFlush(committed)).thenReturn(committed);
+        var service = new GoogleStudentService(concurrentUsers, transactionManager);
+        assertThat(service.signIn(identity("same-subject", committed.email, true, "mc.vjti.ac.in")).id)
+            .isEqualTo(committed.id);
     }
 
     @Test

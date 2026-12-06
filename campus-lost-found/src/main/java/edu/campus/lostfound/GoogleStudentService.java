@@ -63,6 +63,9 @@ class GoogleStudentService extends OidcUserService {
     private CampusUser saveStudent(OidcUser identity, String subject, String email) {
         CampusUser student = users.findByGoogleSubject(subject).orElse(null);
         CampusUser emailOwner = users.findByEmail(email).orElse(null);
+        if (student == null && emailOwner != null && subject.equals(emailOwner.googleSubject)) {
+            student = emailOwner;
+        }
         if (emailOwner != null && (student == null || !emailOwner.id.equals(student.id))) {
             throw rejected("account_conflict");
         }

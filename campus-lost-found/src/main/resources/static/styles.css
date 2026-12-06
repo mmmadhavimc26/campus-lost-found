@@ -105,6 +105,15 @@ dialog::backdrop { background: #18233280; }
 dialog.wide { width: min(850px, calc(100% - 30px)); }
 dialog h2 { margin: 0 30px 20px 0; font-size: 21px; }
 .google-login { display: inline-block; text-align: center; text-decoration: none; }
+.admin-main { max-width: 600px; }
+.admin-panel { margin: 35px 0; }
+.admin-panel label { display: block; margin: 18px 0 6px; }
+.admin-panel input { display: block; width: 100%; margin-top: 6px; }
+.admin-panel .button { margin: 15px 12px 12px 0; }
+.admin-panel .link-button { margin: 12px 15px 12px 0; }
+.admin-panel img { display: block; max-width: 100%; height: auto; }
+.admin-panel code { display: block; overflow-wrap: anywhere; margin: 12px 0; }
+.admin-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: #f2f4f7; }
 #auth-form:not([hidden]) { margin-top: 20px; }
 dialog label { margin-bottom: 16px; }
 dialog input, dialog select, dialog textarea { display: block; margin-top: 5px; }

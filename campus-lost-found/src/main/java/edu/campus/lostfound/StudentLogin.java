@@ -8,19 +8,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class StudentLogin {
-    record LoginOptions(boolean googleEnabled, boolean demoEnabled) {}
+    record LoginOptions(boolean googleEnabled, boolean demoEnabled, boolean adminEnabled) {}
 
     private final ObjectProvider<ClientRegistrationRepository> registrations;
     private final boolean demoEnabled;
+    private final AdminAccounts admins;
 
     StudentLogin(ObjectProvider<ClientRegistrationRepository> registrations,
-                 @Value("${app.demo-login-enabled}") boolean demoEnabled) {
+                 @Value("${app.demo-login-enabled}") boolean demoEnabled, AdminAccounts admins) {
         this.registrations = registrations;
         this.demoEnabled = demoEnabled;
+        this.admins = admins;
     }
 
     @GetMapping("/api/auth/options")
     LoginOptions options() {
-        return new LoginOptions(registrations.getIfAvailable() != null, demoEnabled);
+        return new LoginOptions(registrations.getIfAvailable() != null, demoEnabled, admins.configured());
     }
 }
