@@ -13,22 +13,23 @@ A Spring Boot application for reporting lost and found items on campus. The fron
 - Report management: students can edit their own open reports (if no claims have been submitted) or remove them with confirmation via soft-deletion (`CANCELLED`).
 - Typo-tolerant ranked matching (Matching Engine V2) with strict textual evidence gating.
 - Duplicate report warnings that retain both reports.
-- Private text ownership evidence: one pending claim per student per found report.
-- Competing pending claims from different students, separated by account.
-- Flyway database migrations (V1 through V5), automated test suites and Docker container configuration.
+- Private text ownership evidence with one claim per student per found report.
+- Admin report and claim review with recorded reasons, competing claims, custody history and confirmed physical handovers.
+- Student-visible decisions, collection locations and recovery status.
+- Flyway database migrations (V1 through V6), automated test suites and Docker container configuration.
 
 ## Current status and planned work
 
 Implemented in this milestone:
-- Reports remain OPEN and claims remain PENDING.
+- New reports appear immediately with OPEN status and PENDING staff review. Admins can approve them or reject and remove them from the public noticeboard.
+- Claims progress from PENDING to APPROVED or REJECTED. Confirmed physical handover marks the approved claim HANDED_OVER and the found report RECOVERED.
 - Public noticeboard entries show general descriptions, categories, subtypes, campus zones and dates. Identifying details (serial numbers, hidden contents) are withheld from public view and stored only in private claims.
 - Google account IDs identify students across sign-ins. Email addresses and authentication details stay out of public reports.
 
 Planned for future milestones:
-- Staff evidence review interface.
-- Approval and rejection decisions with recorded reasons.
-- Dispute resolution for competing claims.
-- Atomic physical handover confirmation, marking items RECOVERED and closing linked reports.
+- Optional private supporting-evidence uploads.
+- Notifications and collection appointments.
+- TF-IDF/cosine-similarity evaluation and reporting-pattern analytics.
 
 ## Technology
 
@@ -118,13 +119,60 @@ The password step creates a five-minute sign-in challenge. ADMIN access is grant
 
 After confirming admin sign-in, remove `ADMIN_INITIAL_PASSWORD` from Render. Keep `ADMIN_EMAIL` and `ADMIN_MFA_KEY`. Restarts preserve the existing password, authenticator and backup-code usage. Changing the initial password variable does not reset an existing account.
 
-The admin account page shows authenticator status and the number of remaining backup codes. Claim review, decisions and handover controls are the following milestone.
+The admin account page shows authenticator status, remaining backup codes and report/claim review lists.
 
 To add another administrator, sign in as an admin and expand **Add administrator** on the admin account page. Enter the new admin's name, email and initial password, then confirm with your own password and a fresh authenticator code. The new admin signs in through the same admin page and connects their own authenticator. Their password, authenticator secret and backup codes are separate records. Existing student accounts cannot be overwritten or promoted through this form.
 
 Every fully authenticated admin can create additional admins after confirming their password and authenticator. `ADMIN_EMAIL` provisions the first account during setup. Additional admins sign in using their own database-backed accounts.
 
 The report page checks the current session before loading report settings. Its header shows **Checking account** until the check completes, identifies an authenticated admin, and offers a retry when the check fails.
+
+## Report review, claims and collection
+
+Students' reports appear immediately so they can find matches while staff review the posts. The admin **Reports** list offers awaiting-review, open, rejected, recovered, cancelled and all-report filters. Each decision records a reason, the reviewing admin and the time. Rejected reports leave the public noticeboard and remain available to their owner with the decision reason. Existing reports remain visible when migration V6 is applied.
+
+The **Claims** list separates pending, approved, rejected and handed-over claims. Open a found item to compare its competing claims and private identifying details. Both approval and rejection require a reason that the claimant sees in **My claims**. One claim can be approved for an item at a time. Approval reserves collection while the report stays OPEN. An admin can revoke approval with a reason before handover and review another claim.
+
+Staff can record receiving an item and subsequent storage transfers. Custody updates record location, note, staff member and timestamp. Approved claimants see the collection location. Public reports and other students' claim views do not expose private identifying details or decision reasons belonging to another student.
+
+When claiming a found item, a student can link their own open lost report in the same category. After physical collection, the admin enters a collection note and explicitly confirms handover to the approved claimant. The system records one receipt, marks the claim HANDED_OVER, marks the found report and linked lost report RECOVERED, and rejects remaining pending claims on that found item with a reason. Other lost reports remain open.
+
+All state changes lock the parent item record. Reviews also check the version displayed to the reviewer. Conflicting or stale decisions return HTTP 409. Unique receipt constraints prevent duplicate recovery records. Retrying a completed handover for the same claim returns its original receipt. A failed handover rolls back the operation.
+
+### Review demonstration
+
+Use fictional records in a local demo:
+
+1. As admin, report a found backpack.
+2. As Mayank, report a lost backpack and submit a claim linked to that lost report.
+3. As Test, submit a competing claim with different identifying details.
+4. As admin, open the found report and compare both claims.
+5. Approve Mayank with an ownership-verification reason and reject the competing claim with its own reason.
+6. Record the storage location. Check each student's claim view for the decision.
+7. Confirm physical handover and verify that both linked reports become RECOVERED.
+
+### Activity diagram
+
+```mermaid
+flowchart TD
+    A[Submit lost or found report] --> B[Publish report and queue staff review]
+    B --> C{Similar report found?}
+    C -->|No| D[Keep report open]
+    C -->|Yes| E[Submit private ownership claim]
+    B --> F{Staff report review}
+    F -->|Reject with reason| G[Remove report and reject pending claims]
+    F -->|Approve| H[Keep report open]
+    E --> I[Staff compare competing claims]
+    I --> J{Ownership verified?}
+    J -->|No| K[Reject claim and show reason to claimant]
+    J -->|Yes| L[Approve one claimant for collection]
+    L --> M[Record custody and storage updates]
+    M --> N{Physical handover confirmed?}
+    N -->|No| O[Keep reports open]
+    N -->|Yes| P[Record one handover receipt]
+    P --> Q[Recover found report and linked lost report]
+    Q --> R[Close remaining pending claims on the found item]
+```
 
 ## Matching Engine V2
 
@@ -202,6 +250,7 @@ Database schema management is fully automated via Flyway on application bootstra
 3. `V3__add_report_subtype.sql`: adds the `subtype` column idempotently (`ADD COLUMN IF NOT EXISTS`), backfills historical rows with category-specific generic fallbacks, enforces `NOT NULL`, and creates `idx_reports_matching_v2`.
 4. `V4__add_google_identity.sql`: adds the unique, nullable Google subject ID to existing student records.
 5. `V5__add_admin_authentication.sql`: adds roles, encrypted authenticator storage, failed-attempt tracking and hashed single-use backup codes.
+6. `V6__add_review_and_handover.sql`: adds review reasons, reviewer records, version checks, linked lost reports, custody events and unique handover receipts. Historical reports retain their visibility and existing claims remain pending.
 
 The V3 migration is idempotent: if the `subtype` column, constraints or indexes already exist in production, Flyway executes safely, preserves existing subtype values without overwriting them, and records version 3 in `flyway_schema_history`. Unexpected or null categories fail fast.
 

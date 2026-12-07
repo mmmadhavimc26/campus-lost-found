@@ -38,7 +38,7 @@ class SecurityConfig {
                                       ObjectProvider<ClientRegistrationRepository> registrations,
                                       @Value("${app.demo-login-enabled}") boolean demoEnabled) throws Exception {
         http.authorizeHttpRequests(access -> access
-            .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/admin.html", "/admin.js", "/favicon.svg", "/error",
+            .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/admin.html", "/admin.js", "/admin-review.js", "/favicon.svg", "/error",
                 "/api/health", "/api/csrf", "/api/auth/options", "/oauth2/authorization/google", "/login/oauth2/code/google").permitAll()
             .requestMatchers("/api/admin/auth/**").permitAll()
             .requestMatchers("/api/admin/**").hasRole("ADMIN")

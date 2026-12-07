@@ -106,6 +106,21 @@ dialog.wide { width: min(850px, calc(100% - 30px)); }
 dialog h2 { margin: 0 30px 20px 0; font-size: 21px; }
 .google-login { display: inline-block; text-align: center; text-decoration: none; }
 .admin-main { max-width: 600px; }
+.admin-main.reviewing { max-width: 1100px; }
+.admin-main.reviewing .admin-panel { margin-top: 0; }
+#admin-workspace { border: 1px solid var(--border); background: #fff; margin-bottom: 24px; }
+#admin-workspace .filters { align-items: end; }
+#review-error { padding: 0 20px; }
+.review-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.review-section h3 { margin-bottom: 10px; }
+.review-claim { margin: 14px 0; padding: 16px; border: 1px solid var(--border); }
+.review-form { margin-top: 14px; }
+.review-form .button { margin: 12px 10px 0 0; }
+.review-check { display: flex; align-items: start; gap: 8px; }
+.review-check input { width: auto; margin-top: 4px; }
+.review-history { padding-left: 22px; }
+.review-history li { margin-bottom: 15px; }
+.review-history p { margin: 3px 0; }
 .admin-panel { margin: 35px 0; }
 .admin-panel label { display: block; margin: 18px 0 6px; }
 .admin-panel input { display: block; width: 100%; margin-top: 6px; }

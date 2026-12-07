@@ -6,6 +6,7 @@
   <title>Admin sign-in · Campus Lost and Found</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/admin-review.js" defer></script>
   <script src="/admin.js" defer></script>
 </head>
 <body>
@@ -76,6 +77,27 @@
       </section>
       <button id="admin-signout" class="link-button" type="button" hidden>Sign out</button>
     </section>
+    <section id="admin-workspace" hidden aria-labelledby="review-heading">
+      <div class="section-heading">
+        <h2 id="review-heading">Reports and claims</h2>
+        <button id="review-refresh" class="button secondary" type="button">Refresh</button>
+      </div>
+      <div class="filters">
+        <div class="tabs" role="group" aria-label="Review type">
+          <button id="review-reports" class="tab active" type="button" aria-pressed="true">Reports</button>
+          <button id="review-claims" class="tab" type="button" aria-pressed="false">Claims</button>
+        </div>
+        <label>Show<select id="review-filter"></select></label>
+        <span id="review-count"></span>
+      </div>
+      <p id="review-error" class="form-error" role="alert"></p>
+      <div id="review-list" class="report-list" aria-live="polite"></div>
+    </section>
   </main>
+  <dialog id="review-dialog" class="wide" aria-labelledby="review-title">
+    <button id="review-close" class="close" type="button" aria-label="Close review">×</button>
+    <h2 id="review-title">Review item</h2>
+    <div id="review-detail"></div>
+  </dialog>
 </body>
 </html>

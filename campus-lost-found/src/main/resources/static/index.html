@@ -66,7 +66,7 @@
         <li>Check <strong>My reports</strong> to see if another item matches yours.</li>
         <li>If you think an item is yours, share a detail only you would know.</li>
       </ul>
-      <p>Claims stay pending for now. Staff approval and collection will be added later.</p>
+      <p>Staff check ownership claims and record collection. An approved claim stays open until the item is handed over.</p>
     </section>
   </main>
   <footer>Campus Lost and Found</footer>
@@ -113,8 +113,9 @@
     <h2 id="claim-title">Claim an item</h2>
     <p id="claim-item"></p>
     <form id="claim-form">
+      <label>Your lost report, if you submitted one<select name="lostReportId" id="claim-lost-report"><option value="">No linked report</option></select></label>
       <label>Identifying details<textarea name="privateDetails" required minlength="15" maxlength="1500" rows="5" placeholder="Describe a hidden mark, the contents or another detail only the owner would know."></textarea></label>
-      <p class="notice">Only you can view these details in your account. Describe a hidden mark or the contents of the item. Staff review will be added next.</p>
+      <p class="notice">These details are private to you and the staff reviewing your claim. Describe a hidden mark or the contents of the item.</p>
       <button class="button primary" type="submit">Submit claim</button>
       <p class="form-error" role="alert"></p>
     </form>

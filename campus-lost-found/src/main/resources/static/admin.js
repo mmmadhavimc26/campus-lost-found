@@ -30,6 +30,8 @@ async function adminRequest(path, method = 'GET', body, retried = false) {
 }
 
 function adminStage(id, message) {
+  adminElement('.admin-main').classList.toggle('reviewing', id === 'admin-account');
+  if (id !== 'admin-account') clearAdminReviews();
   for (const section of ['admin-password-form', 'admin-code-form', 'admin-backups', 'admin-account']) {
     adminElement('#' + section).hidden = section !== id;
   }
@@ -83,6 +85,7 @@ async function showAdminAccount() {
   adminElement('#admin-signout').hidden = false;
   issuedBackupCodes = [];
   adminElement('#admin-backup-list').textContent = '';
+  await loadAdminReviews();
 }
 
 adminForm('admin-password-form', async input => {

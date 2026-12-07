@@ -43,6 +43,14 @@ class ItemReport {
     @Column(length=700) String description;
     @Column(name="created_at") Instant createdAt = Instant.now();
     String status = "OPEN";
+    @Column(name="review_status", nullable=false, length=20) String reviewStatus = "PENDING";
+    @Column(name="review_reason", length=1000) String reviewReason;
+    @Column(name="reviewed_by") Long reviewedBy;
+    @Column(name="reviewed_at") Instant reviewedAt;
+    @Column(name="approved_claim_id") Long approvedClaimId;
+    @Column(name="custody_location", length=120) String custodyLocation;
+    @Column(name="closed_at") Instant closedAt;
+    @Version @Column(nullable=false) long version;
     protected ItemReport() {}
     ItemReport(Long owner, Api.ReportInput input) {
         ownerId=owner; kind=input.kind(); title=input.title().strip(); category=input.category();
@@ -56,9 +64,43 @@ class ItemClaim {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
     @Column(name="report_id") Long reportId;
     @Column(name="claimant_id") Long claimantId;
+    @Column(name="lost_report_id") Long lostReportId;
     @Column(name="private_details", length=1500) String privateDetails;
     @Column(name="created_at") Instant createdAt = Instant.now();
     String status = "PENDING";
+    @Column(name="review_reason", length=1000) String reviewReason;
+    @Column(name="reviewed_by") Long reviewedBy;
+    @Column(name="reviewed_at") Instant reviewedAt;
+    @Version @Column(nullable=false) long version;
     protected ItemClaim() {}
     ItemClaim(Long report, Long user, String details) { reportId=report; claimantId=user; privateDetails=details.strip(); }
+}
+
+@Entity @Table(name="item_events")
+class ItemEvent {
+    @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
+    @Column(name="report_id", nullable=false) Long reportId;
+    @Column(name="claim_id") Long claimId;
+    @Column(name="actor_id", nullable=false) Long actorId;
+    @Column(nullable=false, length=40) String action;
+    @Column(nullable=false, length=1500) String reason;
+    @Column(length=120) String location;
+    @Column(name="created_at", nullable=false) Instant createdAt = Instant.now();
+    protected ItemEvent() {}
+    ItemEvent(Long reportId, Long claimId, Long actorId, String action, String reason, String location) {
+        this.reportId = reportId; this.claimId = claimId; this.actorId = actorId;
+        this.action = action; this.reason = reason; this.location = location;
+    }
+}
+
+@Entity @Table(name="item_handovers")
+class ItemHandover {
+    @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id;
+    @Column(name="report_id", nullable=false, unique=true) Long reportId;
+    @Column(name="claim_id", nullable=false, unique=true) Long claimId;
+    @Column(name="lost_report_id", unique=true) Long lostReportId;
+    @Column(name="handed_over_by", nullable=false) Long handedOverBy;
+    @Column(name="confirmed_at", nullable=false) Instant confirmedAt = Instant.now();
+    @Column(nullable=false, length=500) String note;
+    protected ItemHandover() {}
 }

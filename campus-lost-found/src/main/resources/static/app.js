@@ -240,15 +240,31 @@ function openReportDialog() {
   openDialog('report-dialog');
 }
 
-function startClaim(report) {
+async function startClaim(report, relatedLostId = null) {
   if (!requireLogin()) return;
   if (!report || report.kind !== 'FOUND' || report.status !== 'OPEN') return;
   if (state.user && state.myReportIds && state.myReportIds.has(report.id)) return;
   state.claimId = report.id;
   $('#claim-item').textContent = `${report.title} — Report #${report.id}`;
   $('#claim-form').reset();
+  const linked = $('#claim-lost-report');
+  const none = element('option', '', 'No linked report');
+  none.value = '';
+  linked.replaceChildren(none);
   $('#claim-form .form-error').textContent = '';
   openDialog('claim-dialog');
+  try {
+    const mine = await api('/me/reports');
+    if (state.claimId !== report.id || !$('#claim-dialog').open) return;
+    for (const lost of mine.filter(item => item.kind === 'LOST' && item.status === 'OPEN' && item.category === report.category)) {
+      const option = element('option', '', `#${lost.id} — ${lost.title}`);
+      option.value = String(lost.id);
+      linked.append(option);
+    }
+    if (relatedLostId) linked.value = String(relatedLostId);
+  } catch (error) {
+    $('#claim-form .form-error').textContent = error.message;
+  }
 }
 
 function startEdit(report) {
@@ -293,14 +309,17 @@ function renderReport(report, action = 'claim') {
   const isOpen = report.status === 'OPEN';
   const isMine = state.user && state.myReportIds && state.myReportIds.has(report.id);
 
-  if (action === 'mine' && isOpen) {
-    const matchBtn = element('button', 'link-button', 'Find matches');
-    matchBtn.onclick = () => loadMatches(report.id);
+  if (action === 'mine' && (isOpen || report.status === 'REJECTED')) {
+    if (isOpen) {
+      const matchBtn = element('button', 'link-button', 'Find matches');
+      matchBtn.onclick = () => loadMatches(report.id);
+      actions.append(matchBtn);
+    }
     const editBtn = element('button', 'link-button', 'Edit');
     editBtn.onclick = () => startEdit(report);
     const deleteBtn = element('button', 'link-button danger-link', 'Delete');
     deleteBtn.onclick = () => confirmDelete(report);
-    actions.append(matchBtn, editBtn, deleteBtn);
+    actions.append(editBtn, deleteBtn);
   } else if (action === 'claim' && report.kind === 'FOUND' && isOpen && !isMine) {
     const button = element('button', 'link-button', 'Claim item');
     button.onclick = () => startClaim(report);
@@ -308,6 +327,12 @@ function renderReport(report, action = 'claim') {
   }
 
   row.append(body, actions);
+  if (action === 'mine') {
+    const review = element('div', 'report-extra');
+    review.append(element('p', 'small', 'Staff review: ' + label(report.reviewStatus || 'PENDING')));
+    if (report.decisionReason) review.append(element('p', 'private', report.decisionReason));
+    row.append(review);
+  }
   return row;
 }
 
@@ -338,11 +363,15 @@ function renderClaims(claims) {
   const rows = claims.map(claim => {
     const isCancelled = claim.report && claim.report.status === 'CANCELLED';
     const row = renderReport(claim.report, 'none');
-    const badgeText = isCancelled ? 'Report cancelled by owner' : 'Pending — not approved';
-    const badgeClass = isCancelled ? 'badge lost' : 'badge';
+    const statuses = {PENDING: 'Pending staff review', APPROVED: 'Approved — awaiting collection', REJECTED: 'Claim rejected', HANDED_OVER: 'Item collected'};
+    const badgeText = isCancelled && claim.status === 'PENDING' ? 'Report cancelled by owner' : statuses[claim.status] || label(claim.status);
+    const badgeClass = isCancelled || claim.status === 'REJECTED' ? 'badge lost' : 'badge';
     row.querySelector('.report-actions').replaceChildren(element('span', badgeClass, badgeText));
     const details = element('div', 'report-extra');
     details.append(element('p', 'private-label', 'Your private identifying details'), element('div', 'private', claim.privateDetails));
+    if (claim.decisionReason) details.append(element('p', 'private-label', 'Staff decision'), element('p', 'private', claim.decisionReason));
+    if (claim.status === 'APPROVED' && claim.collectionLocation) details.append(element('p', '', 'Collect from ' + claim.collectionLocation + '.'));
+    if (claim.handedOverAt) details.append(element('p', 'small', 'Handover confirmed on ' + new Date(claim.handedOverAt).toLocaleString() + '.'));
     row.append(details);
     return row;
   });
@@ -377,7 +406,7 @@ async function setView(view) {
   $('#filters').hidden = view === 'claims';
   $('#section-title').textContent = {browse: 'Recent reports', mine: 'My reports', claims: 'My claims'}[view];
   $('#board-note').textContent = view === 'claims'
-    ? "These claims haven't been approved. Staff approval and collection will be added later."
+    ? 'Staff decisions and collection updates appear here. Identifying details stay private.'
     : "Anyone can read these reports. Don't post contact details or proof that an item is yours.";
   showEmpty($('#cards'), 'Loading reports...');
   $('#cards').setAttribute('aria-busy', 'true');
@@ -402,8 +431,11 @@ async function loadMatches(id) {
   openDialog('matches-dialog');
   try {
     const matches = await api(`/reports/${id}/matches`);
+    const lostSource = state.reports.find(report => report.id === id && report.kind === 'LOST');
     const rows = matches.map(match => {
       const row = renderReport(match.report, 'claim');
+      const claimButton = row.querySelector('.report-actions button');
+      if (claimButton && lostSource) claimButton.onclick = () => startClaim(match.report, id);
       row.prepend(element('p', 'match-summary', `Match score: ${match.score}/100 (${match.classification || 'Match'}). ${match.reason}`));
       return row;
     });
@@ -511,6 +543,7 @@ handleForm('edit-form', async data => {
 });
 
 handleForm('claim-form', async data => {
+  data.lostReportId = data.lostReportId ? Number(data.lostReportId) : null;
   const result = await api(`/reports/${state.claimId}/claims`, {method: 'POST', body: JSON.stringify(data)});
   $('#claim-dialog').close();
   $('#matches-dialog').close();
